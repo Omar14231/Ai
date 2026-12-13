@@ -1,3 +1,5 @@
+Local TargetPlaceId = 112731528776884
+
 local StarterGui = game:GetService("StarterGui")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -320,4 +322,278 @@ AimSubTitle.Parent = AimSubFrame
 
 local AimSubClose = Instance.new("TextButton")
 AimSubClose.Size = UDim2.new(0, 25, 0, 25)
-AimSubClose
+AimSubClose.Position = UDim2.new(1, -30, 0, 5)
+AimSubClose.Text = "X"
+AimSubClose.TextColor3 = Color3.fromRGB(255, 255, 255)
+AimSubClose.BackgroundColor3 = Color3.fromRGB(200, 30, 30)
+AimSubClose.ZIndex = 6
+AimSubClose.Parent = AimSubFrame
+
+local TargetPartBtn = Instance.new("TextButton")
+TargetPartBtn.Size = UDim2.new(0, 230, 0, 35)
+TargetPartBtn.Position = UDim2.new(0, 15, 0, 45)
+TargetPartBtn.Text = "الجزء المستهدف : [ الرأس ]"
+TargetPartBtn.TextColor3 = Color3.fromRGB(255, 235, 170)
+TargetPartBtn.BackgroundColor3 = Color3.fromRGB(30, 24, 10)
+TargetPartBtn.Font = Enum.Font.GothamBold
+TargetPartBtn.TextSize = 12
+TargetPartBtn.ZIndex = 6
+TargetPartBtn.Parent = AimSubFrame
+
+local TargetModeBtn = Instance.new("TextButton")
+TargetModeBtn.Size = UDim2.new(0, 230, 0, 35)
+TargetModeBtn.Position = UDim2.new(0, 15, 0, 90)
+TargetModeBtn.Text = "نطاق الاستهداف : [ الأعداء فقط ]"
+TargetModeBtn.TextColor3 = Color3.fromRGB(255, 235, 170)
+TargetModeBtn.BackgroundColor3 = Color3.fromRGB(30, 24, 10)
+TargetModeBtn.Font = Enum.Font.GothamBold
+TargetModeBtn.TextSize = 12
+TargetModeBtn.ZIndex = 6
+TargetModeBtn.Parent = AimSubFrame
+
+TargetPartBtn.MouseButton1Click:Connect(function()
+    if AimSettings.TargetPart == "Head" then
+        AimSettings.TargetPart = "Torso"
+        TargetPartBtn.Text = "الجزء المستهدف : [ الصدر / Torso ]"
+    else
+        AimSettings.TargetPart = "Head"
+        TargetPartBtn.Text = "الجزء المستهدف : [ الرأس ]"
+    end
+end)
+
+TargetModeBtn.MouseButton1Click:Connect(function()
+    if AimSettings.TargetMode == "Enemies" then
+        AimSettings.TargetMode = "All"
+        TargetModeBtn.Text = "نطاق الاستهداف : [ الجميع ]"
+    else
+        AimSettings.TargetMode = "Enemies"
+        TargetModeBtn.Text = "نطاق الاستهداف : [ الأعداء فقط ]"
+    end
+end)
+
+AimGear.MouseButton1Click:Connect(function()
+    AimSubFrame.Visible = not AimSubFrame.Visible
+end)
+AimSubClose.MouseButton1Click:Connect(function()
+    AimSubFrame.Visible = false
+end)
+
+---------------------------------------------------
+-- المنطق الخاص بالـ ESP & Aimbot
+---------------------------------------------------
+local function isTargetEnemy(player)
+    if player == LocalPlayer then return false end
+    if AimSettings.TargetMode == "All" then return true end
+
+    if LocalPlayer.Team ~= nil and player.Team ~= nil then
+        if LocalPlayer.Team == player.Team then return false end
+    end
+    local char = player.Character
+    if char then
+        local hum = char:FindFirstChild("Humanoid")
+        if hum and hum.Health > 0 then
+            if char:FindFirstChildOfClass("ForceField") then return false end
+            return true
+        end
+    end
+    return false
+end
+
+local function getVisibleTarget()
+    local myChar = LocalPlayer.Character
+    local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    if not myHrp then return nil end
+
+    local closestTarget = nil
+    local shortestDist = math.huge
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if isTargetEnemy(player) then
+            local char = player.Character
+            local partName = (AimSettings.TargetPart == "Head") and "Head" or "UpperTorso"
+            local targetPart = char and (char:FindFirstChild(partName) or char:FindFirstChild("HumanoidRootPart"))
+            
+            if char and targetPart then
+                local pPos, onScreen = Camera:WorldToViewportPoint(targetPart.Position)
+                if onScreen then
+                    local rayParams = RaycastParams.new()
+                    rayParams.FilterType = Enum.RaycastFilterType.Exclude
+                    rayParams.FilterDescendantsInstances = {myChar, Camera}
+                    
+                    local direction = targetPart.Position - Camera.CFrame.Position
+                    local rayResult = Workspace:Raycast(Camera.CFrame.Position, direction, rayParams)
+                    if not rayResult or (rayResult.Instance and rayResult.Instance:IsDescendantOf(char)) then
+                        local dist = (myHrp.Position - targetPart.Position).Magnitude
+                        if dist < shortestDist then
+                            shortestDist = dist
+                            closestTarget = targetPart
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return closestTarget
+end
+
+local espData = {}
+local bodyBones = {
+    {"Head", "UpperTorso"}, {"UpperTorso", "LowerTorso"},
+    {"UpperTorso", "LeftUpperArm"}, {"LeftUpperArm", "LeftLowerArm"}, {"LeftLowerArm", "LeftHand"},
+    {"UpperTorso", "RightUpperArm"}, {"RightUpperArm", "RightLowerArm"}, {"RightLowerArm", "RightHand"},
+    {"LowerTorso", "LeftUpperLeg"}, {"LeftUpperLeg", "LeftLowerLeg"}, {"LeftLowerLeg", "LeftFoot"},
+    {"LowerTorso", "RightUpperLeg"}, {"RightUpperLeg", "RightLowerLeg"}, {"RightLowerLeg", "RightFoot"}
+}
+
+local function createEspObjects(player)
+    local line = Drawing.new("Line") line.Visible = false line.Thickness = 1.5
+    local circle = Drawing.new("Circle") circle.Visible = false circle.Thickness = 1.5 circle.Filled = false
+    local box = Drawing.new("Square") box.Visible = false box.Thickness = 1.5 box.Filled = false
+    local nameText = Drawing.new("Text") nameText.Visible = false nameText.Size = 14 nameText.Center = true nameText.Outline = true
+    local healthText = Drawing.new("Text") healthText.Visible = false healthText.Size = 12 healthText.Center = true healthText.Outline = true
+    local skeletonLines = {}
+    for i = 1, #bodyBones do
+        local bLine = Drawing.new("Line") bLine.Visible = false bLine.Thickness = 1.5
+        table.insert(skeletonLines, bLine)
+    end
+    espData[player] = {Line = line, Circle = circle, Box = box, NameText = nameText, HealthText = healthText, Skeleton = skeletonLines}
+end
+
+local function removeEspObjects(player)
+    if espData[player] then
+        espData[player].Line:Remove() espData[player].Circle:Remove() espData[player].Box:Remove()
+        espData[player].NameText:Remove() espData[player].HealthText:Remove()
+        for _, bLine in ipairs(espData[player].Skeleton) do bLine:Remove() end
+        espData[player] = nil
+    end
+end
+Players.PlayerRemoving:Connect(removeEspObjects)
+
+RunService.RenderStepped:Connect(function()
+    if AimSettings.Enabled then
+        local isAiming = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+        if isAiming then
+            local targetPart = getVisibleTarget()
+            if targetPart then
+                Camera.CFrame = CFrame.new(Camera.CFrame.Position, targetPart.Position)
+            end
+        end
+    end
+
+    if EspSettings.Enabled then
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then
+                if not espData[player] then createEspObjects(player) end
+
+                local objs = espData[player]
+                local char = player.Character
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                local head = char and char:FindFirstChild("Head")
+                local humanoid = char and char:FindFirstChild("Humanoid")
+
+                if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") and hrp and head and humanoid and humanoid.Health > 0 then
+                    local myHrp = LocalPlayer.Character.HumanoidRootPart
+                    local hrpPos, onScreen = Camera:WorldToViewportPoint(hrp.Position)
+
+                    if onScreen and hrpPos.Z > 0 then
+                        local headPos = Camera:WorldToViewportPoint(head.Position)
+                        local drawColor = isTargetEnemy(player) and Color3.fromRGB(255, 50, 50) or Color3.fromRGB(50, 255, 100)
+
+                        -- Tracers
+                        objs.Line.Visible = EspSettings.ShowLines
+                        if EspSettings.ShowLines then
+                            objs.Line.From = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y)
+                            objs.Line.To = Vector2.new(hrpPos.X, hrpPos.Y)
+                            objs.Line.Color = drawColor
+                        end
+
+                        -- Head Circle
+                        objs.Circle.Visible = EspSettings.ShowCircles
+                        if EspSettings.ShowCircles then
+                            objs.Circle.Position = Vector2.new(headPos.X, headPos.Y)
+                            objs.Circle.Radius = math.clamp(1000 / hrpPos.Z, 10, 75)
+                            objs.Circle.Color = drawColor
+                        end
+
+                        -- Box ESP
+                        objs.Box.Visible = EspSettings.ShowBox
+                        if EspSettings.ShowBox then
+                            local boxHeight = math.clamp(2000 / hrpPos.Z, 20, 300)
+                            local boxWidth = boxHeight * 0.6
+                            objs.Box.Size = Vector2.new(boxWidth, boxHeight)
+                            objs.Box.Position = Vector2.new(hrpPos.X - boxWidth / 2, hrpPos.Y - boxHeight / 2)
+                            objs.Box.Color = drawColor
+                        end
+
+                        -- Name & Info
+                        objs.NameText.Visible = EspSettings.ShowInfo
+                        objs.HealthText.Visible = EspSettings.ShowInfo
+                        if EspSettings.ShowInfo then
+                            objs.NameText.Text = player.DisplayName .. " [".. math.floor((myHrp.Position - hrp.Position).Magnitude * 0.28) .. "m]"
+                            objs.NameText.Position = Vector2.new(headPos.X, headPos.Y - 35)
+                            objs.NameText.Color = drawColor
+
+                            local hp = math.floor((humanoid.Health / humanoid.MaxHealth) * 100)
+                            objs.HealthText.Text = "HP: " .. tostring(hp) .. "%"
+                            objs.HealthText.Position = Vector2.new(headPos.X, headPos.Y - 20)
+                            objs.HealthText.Color = drawColor
+                        end
+
+                        -- Skeleton
+                        for i, bonePair in ipairs(bodyBones) do
+                            local part1 = char:FindFirstChild(bonePair[1])
+                            local part2 = char:FindFirstChild(bonePair[2])
+                            local bLine = objs.Skeleton[i]
+
+                            if part1 and part2 and bLine then
+                                local p1, vis1 = Camera:WorldToViewportPoint(part1.Position)
+                                local p2, vis2 = Camera:WorldToViewportPoint(part2.Position)
+
+                                if vis1 and vis2 and EspSettings.ShowSkeleton then
+                                    bLine.From = Vector2.new(p1.X, p1.Y)
+                                    bLine.To = Vector2.new(p2.X, p2.Y)
+                                    bLine.Color = drawColor
+                                    bLine.Visible = true
+                                else
+                                    bLine.Visible = false
+                                end
+                            else
+                                if bLine then bLine.Visible = false end
+                            end
+                        end
+                    else
+                        objs.Line.Visible = false objs.Circle.Visible = false objs.Box.Visible = false
+                        objs.NameText.Visible = false objs.HealthText.Visible = false
+                        for _, bLine in ipairs(objs.Skeleton) do bLine.Visible = false end
+                    end
+                else
+                    if objs then
+                        objs.Line.Visible = false objs.Circle.Visible = false objs.Box.Visible = false
+                        objs.NameText.Visible = false objs.HealthText.Visible = false
+                        for _, bLine in ipairs(objs.Skeleton) do bLine.Visible = false end
+                    end
+                end
+            end
+        end
+    else
+        for _, objs in pairs(espData) do
+            objs.Line.Visible = false objs.Circle.Visible = false objs.Box.Visible = false
+            objs.NameText.Visible = false objs.HealthText.Visible = false
+            for _, bLine in ipairs(objs.Skeleton) do bLine.Visible = false end
+        end
+    end
+end)
+
+EspBtn.MouseButton1Click:Connect(function()
+    EspSettings.Enabled = not EspSettings.Enabled
+    local targetBgColor = EspSettings.Enabled and Color3.fromRGB(180, 140, 20) or Color3.fromRGB(35, 28, 10)
+    TweenService:Create(EspBtn, TweenInfo.new(0.3), {BackgroundColor3 = targetBgColor}):Play()
+end)
+
+AimBtn.MouseButton1Click:Connect(function()
+    AimSettings.Enabled = not AimSettings.Enabled
+    local targetBgColor = AimSettings.Enabled and Color3.fromRGB(180, 140, 20) or Color3.fromRGB(35, 28, 10)
+    TweenService:Create(AimBtn, TweenInfo.new(0.3), {BackgroundColor3 = targetBgColor}):Play()
+end)
+
+بدون ما تخرب شيء ابدا ابدا ابدا نفس ما هو اجعل يدعم كل المبات مو ماب وحد لا تخرب ولا حرف
