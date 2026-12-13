@@ -1,0 +1,323 @@
+local StarterGui = game:GetService("StarterGui")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+local CoreGui = game:GetService("CoreGui")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+-- تنظيف الواجهات القديمة
+if CoreGui:FindFirstChild("GoldKnifeDuelsGui") then
+    CoreGui.GoldKnifeDuelsGui:Destroy()
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "GoldKnifeDuelsGui"
+ScreenGui.Parent = (gethui and gethui()) or CoreGui
+ScreenGui.ResetOnSpawn = false
+
+---------------------------------------------------
+-- 2. إعدادات الميزات الافتراضية
+---------------------------------------------------
+local EspSettings = {
+    Enabled = false,
+    ShowLines = true,       -- الخطوط (مفعل تلقائياً)
+    ShowSkeleton = true,    -- العظام (مفعل تلقائياً)
+    ShowCircles = false,    -- الدائرة (معطل تلقائياً)
+    ShowBox = false,        -- المربع (معطل تلقائياً)
+    ShowInfo = false        -- الأسماء والبيانات (معطل تلقائياً)
+}
+
+local AimSettings = {
+    Enabled = false,
+    TargetPart = "Head",
+    TargetMode = "Enemies"   -- استهداف الأعداء فقط تلقائياً
+}
+
+---------------------------------------------------
+-- 3. إنشاء الأزرار والقوائم الرئيسية
+---------------------------------------------------
+local MainFrame, OpenButton
+
+OpenButton = Instance.new("TextButton")
+OpenButton.Name = "OpenButton"
+OpenButton.Size = UDim2.new(0, 60, 0, 60)
+OpenButton.Position = UDim2.new(0, 20, 0, 200)
+OpenButton.Text = "KNIFE\nVIP"
+OpenButton.TextColor3 = Color3.fromRGB(255, 230, 120)
+OpenButton.TextSize = 13
+OpenButton.Font = Enum.Font.GothamBlack
+OpenButton.BackgroundColor3 = Color3.fromRGB(20, 15, 5)
+OpenButton.Parent = ScreenGui
+
+local OpenCorner = Instance.new("UICorner")
+OpenCorner.CornerRadius = UDim.new(1, 0)
+OpenCorner.Parent = OpenButton
+
+local OpenStroke = Instance.new("UIStroke")
+OpenStroke.Thickness = 2
+OpenStroke.Color = Color3.fromRGB(255, 215, 0)
+OpenStroke.Parent = OpenButton
+
+-- سحب الزر
+local dragging, dragInput, dragStart, startPos
+OpenButton.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = OpenButton.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+OpenButton.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        local delta = input.Position - dragStart
+        OpenButton.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 0, 0, 0)
+MainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(15, 12, 5)
+MainFrame.ClipsDescendants = true
+MainFrame.Visible = false
+MainFrame.Parent = ScreenGui
+
+local TargetSize = UDim2.new(0, 320, 0, 240)
+local TargetPos = UDim2.new(0.5, -160, 0.5, -120)
+
+local MainBg = Instance.new("ImageLabel")
+MainBg.Size = UDim2.new(1, 0, 1, 0)
+MainBg.Image = "rbxassetid://70903894058520"
+MainBg.ImageTransparency = 0.3
+MainBg.BackgroundTransparency = 1
+MainBg.ScaleType = Enum.ScaleType.Crop
+MainBg.Parent = MainFrame
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 12)
+MainCorner.Parent = MainFrame
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Thickness = 2
+MainStroke.Color = Color3.fromRGB(255, 215, 0)
+MainStroke.Parent = MainFrame
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 45)
+Title.Text = "  🗡️ KNIFE DUELS VIP"
+Title.TextColor3 = Color3.fromRGB(255, 215, 0)
+Title.TextSize = 17
+Title.Font = Enum.Font.GothamBlack
+Title.BackgroundTransparency = 1
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Parent = MainFrame
+
+local CloseButton = Instance.new("TextButton")
+CloseButton.Size = UDim2.new(0, 28, 0, 28)
+CloseButton.Position = UDim2.new(1, -36, 0, 8)
+CloseButton.Text = "X"
+CloseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseButton.TextSize = 15
+CloseButton.Font = Enum.Font.GothamBold
+CloseButton.BackgroundColor3 = Color3.fromRGB(200, 30, 30)
+CloseButton.Parent = MainFrame
+
+local CloseCorner = Instance.new("UICorner")
+CloseCorner.CornerRadius = UDim.new(0, 8)
+CloseCorner.Parent = CloseButton
+
+local isMenuOpen = false
+local function toggleMenu()
+    isMenuOpen = not isMenuOpen
+    if isMenuOpen then
+        MainFrame.Visible = true
+        TweenService:Create(MainFrame, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Size = TargetSize, Position = TargetPos}):Play()
+    else
+        local closeTween = TweenService:Create(MainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Size = UDim2.new(0, 0, 0, 0), Position = UDim2.new(0.5, 0, 0.5, 0)})
+        closeTween:Play()
+        closeTween.Completed:Wait()
+        MainFrame.Visible = false
+    end
+end
+
+CloseButton.MouseButton1Click:Connect(toggleMenu)
+OpenButton.MouseButton1Click:Connect(toggleMenu)
+
+---------------------------------------------------
+-- الأزرار الرئيسية مع ترس الإعدادات (⚙️)
+---------------------------------------------------
+local function createGoldButtonWithGear(name, posY)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 235, 0, 50)
+    btn.Position = UDim2.new(0, 15, 0, posY)
+    btn.Text = name
+    btn.TextColor3 = Color3.fromRGB(255, 235, 170)
+    btn.TextSize = 13
+    btn.Font = Enum.Font.GothamBold
+    btn.BackgroundColor3 = Color3.fromRGB(35, 28, 10)
+    btn.ClipsDescendants = true
+    btn.Parent = MainFrame
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = btn
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(255, 215, 0)
+    stroke.Thickness = 1.5
+    stroke.Parent = btn
+
+    local gearBtn = Instance.new("TextButton")
+    gearBtn.Size = UDim2.new(0, 50, 0, 50)
+    gearBtn.Position = UDim2.new(0, 255, 0, posY)
+    gearBtn.Text = "⚙️"
+    gearBtn.TextSize = 18
+    gearBtn.BackgroundColor3 = Color3.fromRGB(35, 28, 10)
+    gearBtn.Parent = MainFrame
+
+    local gearCorner = Instance.new("UICorner")
+    gearCorner.CornerRadius = UDim.new(0, 8)
+    gearCorner.Parent = gearBtn
+
+    local gearStroke = Instance.new("UIStroke")
+    gearStroke.Color = Color3.fromRGB(255, 215, 0)
+    gearStroke.Thickness = 1.5
+    gearStroke.Parent = gearBtn
+
+    local flash = Instance.new("Frame")
+    flash.Size = UDim2.new(1, 0, 1, 0)
+    flash.BackgroundColor3 = Color3.fromRGB(0, 180, 255)
+    flash.BackgroundTransparency = 1
+    flash.Parent = btn
+
+    btn.MouseButton1Click:Connect(function()
+        flash.BackgroundTransparency = 0.3
+        TweenService:Create(flash, TweenInfo.new(0.3), {BackgroundTransparency = 1}):Play()
+    end)
+
+    return btn, gearBtn
+end
+
+local EspBtn, EspGear = createGoldButtonWithGear("👁️ ESP (كشف الأعداء)", 60)
+local AimBtn, AimGear = createGoldButtonWithGear("🎯 Aimbot (تثبيت تلقائي)", 125)
+
+---------------------------------------------------
+-- قائمة إعدادات ESP الفرعية
+---------------------------------------------------
+local EspSubFrame = Instance.new("Frame")
+EspSubFrame.Size = UDim2.new(0, 260, 0, 220)
+EspSubFrame.Position = UDim2.new(0.5, -130, 0.5, -110)
+EspSubFrame.BackgroundColor3 = Color3.fromRGB(18, 14, 6)
+EspSubFrame.Visible = false
+EspSubFrame.ZIndex = 5
+EspSubFrame.Parent = ScreenGui
+
+local EspSubCorner = Instance.new("UICorner")
+EspSubCorner.CornerRadius = UDim.new(0, 10)
+EspSubCorner.Parent = EspSubFrame
+
+local EspSubStroke = Instance.new("UIStroke")
+EspSubStroke.Color = Color3.fromRGB(255, 215, 0)
+EspSubStroke.Thickness = 2
+EspSubStroke.Parent = EspSubFrame
+
+local EspSubTitle = Instance.new("TextLabel")
+EspSubTitle.Size = UDim2.new(1, 0, 0, 35)
+EspSubTitle.Text = "⚙️ إعدادات الـ ESP"
+EspSubTitle.TextColor3 = Color3.fromRGB(255, 215, 0)
+EspSubTitle.TextSize = 14
+EspSubTitle.Font = Enum.Font.GothamBlack
+EspSubTitle.BackgroundTransparency = 1
+EspSubTitle.ZIndex = 6
+EspSubTitle.Parent = EspSubFrame
+
+local EspSubClose = Instance.new("TextButton")
+EspSubClose.Size = UDim2.new(0, 25, 0, 25)
+EspSubClose.Position = UDim2.new(1, -30, 0, 5)
+EspSubClose.Text = "X"
+EspSubClose.TextColor3 = Color3.fromRGB(255, 255, 255)
+EspSubClose.BackgroundColor3 = Color3.fromRGB(200, 30, 30)
+EspSubClose.ZIndex = 6
+EspSubClose.Parent = EspSubFrame
+
+local function createToggleOpt(text, posY, defaultVal, callback)
+    local optBtn = Instance.new("TextButton")
+    optBtn.Size = UDim2.new(0, 230, 0, 30)
+    optBtn.Position = UDim2.new(0, 15, 0, posY)
+    optBtn.Text = text .. (defaultVal and " : [مفعل]" or " : [معطل]")
+    optBtn.TextColor3 = defaultVal and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(255, 100, 100)
+    optBtn.BackgroundColor3 = Color3.fromRGB(30, 24, 10)
+    optBtn.Font = Enum.Font.GothamBold
+    optBtn.TextSize = 12
+    optBtn.ZIndex = 6
+    optBtn.Parent = EspSubFrame
+
+    local optCorner = Instance.new("UICorner")
+    optCorner.CornerRadius = UDim.new(0, 6)
+    optCorner.Parent = optBtn
+
+    local currentVal = defaultVal
+    optBtn.MouseButton1Click:Connect(function()
+        currentVal = not currentVal
+        optBtn.Text = text .. (currentVal and " : [مفعل]" or " : [معطل]")
+        optBtn.TextColor3 = currentVal and Color3.fromRGB(100, 255, 100) or Color3.fromRGB(255, 100, 100)
+        callback(currentVal)
+    end)
+end
+
+createToggleOpt("رسم الخط (Tracers)", 40, EspSettings.ShowLines, function(v) EspSettings.ShowLines = v end)
+createToggleOpt("رسم دائرة الرأس", 75, EspSettings.ShowCircles, function(v) EspSettings.ShowCircles = v end)
+createToggleOpt("رسم العظام (Skeleton)", 110, EspSettings.ShowSkeleton, function(v) EspSettings.ShowSkeleton = v end)
+createToggleOpt("رسم المربع الكامل (Box)", 145, EspSettings.ShowBox, function(v) EspSettings.ShowBox = v end)
+createToggleOpt("إظهار الاسم والمسافة", 180, EspSettings.ShowInfo, function(v) EspSettings.ShowInfo = v end)
+
+EspGear.MouseButton1Click:Connect(function()
+    EspSubFrame.Visible = not EspSubFrame.Visible
+end)
+EspSubClose.MouseButton1Click:Connect(function()
+    EspSubFrame.Visible = false
+end)
+
+---------------------------------------------------
+-- قائمة إعدادات Aimbot الفرعية
+---------------------------------------------------
+local AimSubFrame = Instance.new("Frame")
+AimSubFrame.Size = UDim2.new(0, 260, 0, 140)
+AimSubFrame.Position = UDim2.new(0.5, -130, 0.5, -70)
+AimSubFrame.BackgroundColor3 = Color3.fromRGB(18, 14, 6)
+AimSubFrame.Visible = false
+AimSubFrame.ZIndex = 5
+AimSubFrame.Parent = ScreenGui
+
+local AimSubCorner = Instance.new("UICorner")
+AimSubCorner.CornerRadius = UDim.new(0, 10)
+AimSubCorner.Parent = AimSubFrame
+
+local AimSubStroke = Instance.new("UIStroke")
+AimSubStroke.Color = Color3.fromRGB(255, 215, 0)
+AimSubStroke.Thickness = 2
+AimSubStroke.Parent = AimSubFrame
+
+local AimSubTitle = Instance.new("TextLabel")
+AimSubTitle.Size = UDim2.new(1, 0, 0, 35)
+AimSubTitle.Text = "⚙️ إعدادات الـ Aimbot"
+AimSubTitle.TextColor3 = Color3.fromRGB(255, 215, 0)
+AimSubTitle.TextSize = 14
+AimSubTitle.Font = Enum.Font.GothamBlack
+AimSubTitle.BackgroundTransparency = 1
+AimSubTitle.ZIndex = 6
+AimSubTitle.Parent = AimSubFrame
+
+local AimSubClose = Instance.new("TextButton")
+AimSubClose.Size = UDim2.new(0, 25, 0, 25)
+AimSubClose
